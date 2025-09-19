@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Request Logger</title>
+    <script src="https://unpkg.com/htmx.org@2.0.2"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="container mx-auto p-4 flex flex-col md:flex-row gap-4">
+        <!-- Configuration Form -->
+        {{define "config-form"}}
+        <div class="w-full md:w-1/3 bg-white p-4 rounded shadow" id="config-form">
+            <h2 class="text-lg font-bold mb-4">Response Configuration</h2>
+            <form hx-post="/config" hx-target="#config-form" hx-swap="outerHTML">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700" for="statusCode">HTTP Status Code</label>
+                    <input type="number" id="statusCode" name="statusCode" value="{{.Config.StatusCode}}" min="100" max="599"
+                           class="mt-1 block w-full border border-gray-300 rounded p-2">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700" for="responseBody">Response Body</label>
+                    <textarea id="responseBody" name="responseBody" rows="5"
+                              class="mt-1 block w-full border border-gray-300 rounded p-2 font-mono">{{.Config.Body}}</textarea>
+                </div>
+                <div class="flex gap-2">
+                    <button type="submit" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">Save</button>
+                    <button type="button" hx-post="/beautify" hx-target="#config-form" hx-swap="outerHTML"
+                            class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">Beautify Response</button>
+                    <button type="button" onclick="window.close()" class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600">Quit</button>
+                </div>
+            </form>
+            <div class="mt-4">
+                <h3 class="text-sm font-medium text-gray-700">Running On</h3>
+                <p class="text-gray-600 font-mono">http://{{.IPAddress}}:{{.Port}}</p>
+            </div>
+        </div>
+        {{end}}
+        {{template "config-form" .}}
+
+        <!-- Request Logs -->
+        <div class="w-full md:w-2/3 bg-white p-4 rounded shadow">
+            <h2 class="text-lg font-bold mb-4">Request Capture</h2>
+            <div id="requests" class="h-96 overflow-y-auto font-mono text-sm border border-gray-300 p-2 rounded">
+                <p class="text-yellow-600">Waiting for incoming requests...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ws = new WebSocket(`ws://${window.location.host}/ws`);
+        ws.onmessage = function(event) {
+            const log = JSON.parse(event.data);
+            const headers = JSON.stringify(log.headers, null, 2);
+            const div = document.createElement('div');
+            div.innerHTML = `
+                <p class="text-green-600"><strong>New Request (${log.method} ${log.path})</strong></p>
+                <p class="text-red-600"><strong>Headers:</strong></p>
+                <pre>${headers}</pre>
+                <p class="text-blue-600"><strong>Body:</strong></p>
+                <pre>${log.body}</pre>
+                <p class="text-green-600"><strong>Base64 Decoded:</strong></p>
+                <pre>${log.base64Decoded}</pre>
+                <hr class="my-2">
+            `;
+            const requests = document.getElementById('requests');
+            requests.appendChild(div);
+            requests.scrollTop = requests.scrollHeight;
+        };
+        ws.onclose = function() {
+            const requests = document.getElementById('requests');
+            requests.innerHTML += '<p class="text-red-600">WebSocket connection closed.</p>';
+        };
+    </script>
+</body>
+</html>
